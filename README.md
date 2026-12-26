@@ -49,8 +49,14 @@ total = fare + $2.00 booking fee + $2.00 airport fee (pickup or drop-off at XNA)
 
 The price is quoted upfront and valid for 5 minutes; the rider pays exactly the quoted total.
 
-Driver earnings (`app.earnings`): COMMISSION plan earns the fare minus 16%; PRO plan ($50/month) keeps the
-whole fare. The booking and airport fees go to the platform.
+Driver earnings (`app.earnings`): PRO plan drivers pay a subscription and get everything the rider pays, fees
+included. COMMISSION plan drivers earn the fare minus 16%; the platform keeps the commission and the fees.
+
+Cancellation fee (`app.cancellation`): free until a driver accepts and for 3 minutes after; later than that,
+the rider pays $5.00 (PRO driver gets all of it, COMMISSION driver gets it minus 16%).
+
+Long pickup fee (`app.pricing.long-pickup`): $0.25 a minute for the driver's drive to the pickup beyond
+10 minutes, paid by the rider, all to the driver. Applied once the geo service gives real pickup times.
 
 Until the geo service exists, distance = straight line × 1.3 and time = distance at 25 mph (`app.route-estimate`).
 

@@ -69,7 +69,7 @@ app:
     surge-multiplier: 1.0      # current demand (1.0 = none) until dispatch sets it per area
     max-surge-multiplier: 1.5
     quote-ttl: 5m              # how long a quoted price can be booked
-    ride-type-multipliers:     # STANDARD = 1.0. TO CONFIRM: the other values are placeholders
+    ride-type-multipliers:     # STANDARD = 1.0. Starting values, to tune during testing
       SHARED: 0.80
       STANDARD: 1.00
       MINI_SUV: 1.20
@@ -79,9 +79,16 @@ app:
         lat: 36.2819
         lng: -94.3068
         radius-miles: 1.5
+    long-pickup:               # rider pays for a long drive to the pickup; all of it goes to the driver
+      free-minutes: 10         # (applied once the geo service gives real pickup times)
+      per-minute: 0.25
+
+  cancellation:                # rider cancels after a driver accepted
+    fee: 5.00
+    free-window: 3m            # free within 3 minutes of the driver accepting; always free before that
 
   earnings:
-    commission-rate: 0.16      # COMMISSION plan: platform keeps 16% of the fare; PRO plan ($50/month): 0%
+    commission-rate: 0.16      # COMMISSION plan: platform keeps 16% of the fare + the fees. PRO plan: driver gets everything
 
   route-estimate:              # TEMPORARY until the geo service (Google Routes) exists
     road-factor: 1.3           # road distance ≈ straight line × 1.3

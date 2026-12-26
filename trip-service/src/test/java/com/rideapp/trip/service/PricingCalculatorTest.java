@@ -1,5 +1,6 @@
 package com.rideapp.trip.service;
 
+import com.rideapp.trip.config.CancellationProperties;
 import com.rideapp.trip.config.EarningsProperties;
 import com.rideapp.trip.config.PricingProperties;
 import com.rideapp.trip.enums.DriverPlan;
@@ -23,8 +24,9 @@ class PricingCalculatorTest {
                 new BigDecimal(surge), new BigDecimal("1.5"),
                 Map.of(RideType.SHARED, new BigDecimal("0.80"), RideType.STANDARD, BigDecimal.ONE,
                         RideType.MINI_SUV, new BigDecimal("1.20"), RideType.SUV, new BigDecimal("1.50")),
-                Duration.ofMinutes(5), List.of());
-        return new PricingCalculator(pricing, new EarningsProperties(new BigDecimal("0.16")));
+                Duration.ofMinutes(5), List.of(), new PricingProperties.LongPickup(10, new BigDecimal("0.25")));
+        return new PricingCalculator(pricing, new EarningsProperties(new BigDecimal("0.16")),
+                new CancellationProperties(new BigDecimal("5.00"), Duration.ofMinutes(3)));
     }
 
     private static BigDecimal usd(String amount) {
@@ -88,7 +90,26 @@ class PricingCalculatorTest {
     @Test
     void driverEarningsByPlan() {
         PricingCalculator c = calculator("1.0");
-        assertThat(c.driverEarnings(usd("12.75"), DriverPlan.COMMISSION)).isEqualByComparingTo("10.71");  // −16%
-        assertThat(c.driverEarnings(usd("12.75"), DriverPlan.PRO)).isEqualByComparingTo("12.75");         // keeps all
+        // fare 12.75, booking + airport fees 4.00
+        assertThat(c.driverEarnings(usd("12.75"), usd("4.00"), DriverPlan.COMMISSION))
+                .isEqualByComparingTo("10.71");   // fare − 16%; the platform keeps the fees
+        assertThat(c.driverEarnings(usd("12.75"), usd("4.00"), DriverPlan.PRO))
+                .isEqualByComparingTo("16.75");   // everything the rider paid
+    }
+
+    @Test
+    void cancellationFeeAndWhoGetsIt() {
+        PricingCalculator c = calculator("1.0");
+        assertThat(c.cancellationFee()).isEqualByComparingTo("5.00");
+        assertThat(c.cancellationEarnings(usd("5.00"), DriverPlan.PRO)).isEqualByComparingTo("5.00");
+        assertThat(c.cancellationEarnings(usd("5.00"), DriverPlan.COMMISSION)).isEqualByComparingTo("4.20");  // − 0.80
+    }
+
+    @Test
+    void longPickupFee() {
+        PricingCalculator c = calculator("1.0");
+        assertThat(c.longPickupFee(usd("8"))).isEqualByComparingTo("0.00");     // within 10 minutes: free
+        assertThat(c.longPickupFee(usd("10"))).isEqualByComparingTo("0.00");
+        assertThat(c.longPickupFee(usd("16"))).isEqualByComparingTo("1.50");    // 6 extra minutes × 0.25
     }
 }

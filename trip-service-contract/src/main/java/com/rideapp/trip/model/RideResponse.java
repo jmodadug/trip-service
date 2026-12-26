@@ -6,12 +6,13 @@ import java.util.UUID;
 
 /**
  * A ride as the rider or the driver sees it. pin is only sent to the rider (they show it to the driver);
- * driverEarnings and platformFee only to the driver. Empty fields are left out of the JSON.
+ * driverEarnings and platformFee only to the driver. cancellationFee is set when the rider cancelled late. Empty fields are left out of the JSON.
  */
 public record RideResponse(UUID id, String status, String rideType, Location pickup, Location dropoff,
                            BigDecimal distanceMiles, BigDecimal durationMinutes, FareBreakdown fare,
                            UUID riderId, UUID driverId, String pin, BigDecimal driverEarnings,
-                           BigDecimal platformFee, String cancelledBy, String cancelReason,
+                           BigDecimal platformFee, BigDecimal cancellationFee, String cancelledBy,
+                           String cancelReason,
                            Instant requestedAt, Instant acceptedAt, Instant arrivedAt, Instant startedAt,
                            Instant completedAt, Instant cancelledAt) {
 

@@ -194,8 +194,8 @@ class TripFlowTest {
         BigDecimal total = new BigDecimal(JsonPath.read(json, "$.fare.total").toString());
         BigDecimal earnings = new BigDecimal(JsonPath.read(json, "$.driverEarnings").toString());
         BigDecimal platformFee = new BigDecimal(JsonPath.read(json, "$.platformFee").toString());
-        assertThat(platformFee).isEqualByComparingTo("4.00");   // only the booking + airport fees
-        assertThat(earnings).isEqualByComparingTo(total.subtract(new BigDecimal("4.00")));
+        assertThat(earnings).isEqualByComparingTo(total);        // PRO: everything, fees included
+        assertThat(platformFee).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -217,7 +217,8 @@ class TripFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelledBy").value("RIDER"))
-                .andExpect(jsonPath("$.cancelReason").value("Plans changed"));
+                .andExpect(jsonPath("$.cancelReason").value("Plans changed"))
+                .andExpect(jsonPath("$.cancellationFee").doesNotExist());   // no driver yet: free
         mvc.perform(get("/v1/rides/current").header(USER_ID, rider)).andExpect(status().isNotFound());
     }
 
