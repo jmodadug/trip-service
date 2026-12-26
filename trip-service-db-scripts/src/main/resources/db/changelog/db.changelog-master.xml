@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Liquibase master changelog for the trip service. Spring Boot runs it on startup, inside the
+  service's own schema (app.database.schema = trips), where Liquibase also keeps its history tables.
+  Add each new file below, in order. Never edit a changeset that has already run: add a new file instead.
+-->
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <include file="changes/001-create-trip-tables.sql" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

@@ -1,0 +1,5 @@
+rootProject.name = 'trip-service'
+
+include 'trip-service-contract'
+include 'trip-service-db-scripts'
+include 'trip-service'

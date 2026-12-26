@@ -1,0 +1,101 @@
+# Local development values. Never put a real password here: this repo is public.
+# Any value can still be replaced by an environment variable with the same name in capitals,
+# e.g. SPRING_DATASOURCE_PASSWORD, SERVER_PORT, APP_PRICING_PER_MILE (that's how other environments set them).
+spring:
+  application:
+    name: trip-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/rideapp
+    username: rideapp          # your local Postgres login (or SPRING_DATASOURCE_USERNAME / _PASSWORD)
+    password: rideapp
+    hikari:
+      schema: ${app.database.schema}   # every connection works in this service's schema
+  jackson:
+    default-property-inclusion: non_null   # leave empty fields out of JSON responses
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: ${app.database.schema}
+    hibernate:
+      ddl-auto: validate   # Liquibase owns the schema; Hibernate only checks it matches
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml   # from trip-service-db-scripts
+    default-schema: ${app.database.schema}     # tables and Liquibase's history live in this service's schema
+
+server:
+  port: 8082
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"   # every line shows the request id (X-Request-Id)
+  level:
+    com.rideapp: INFO
+  # In real environments set LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs for JSON logs (request id included).
+
+springdoc:
+  default-produces-media-type: application/json   # Swagger shows JSON responses (Spring returns JSON by default)
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# All business settings of this service live here (no hard-coded limits in the code).
+app:
+  database:
+    schema: trips              # this service's own schema in the shared rideapp database
+  paging:
+    default-size: 20
+    max-size: 100
+  http-client:                 # calls to other RideApp services (ServiceClientFactory)
+    connect-timeout: 2s
+    read-timeout: 5s
+    retry:
+      max-attempts: 3          # GET calls only
+      backoff: 200ms           # doubles each retry
+  services:
+    account-service-url: http://localhost:8081
+
+  pricing:
+    currency: USD
+    base-fare: 2.00
+    per-mile: 1.40
+    per-minute: 0.25
+    minimum-fare: 7.50         # before booking and airport fees
+    booking-fee: 2.00
+    airport-fee: 2.00
+    surge-multiplier: 1.0      # current demand (1.0 = none) until dispatch sets it per area
+    max-surge-multiplier: 1.5
+    quote-ttl: 5m              # how long a quoted price can be booked
+    ride-type-multipliers:     # STANDARD = 1.0. TO CONFIRM: the other values are placeholders
+      SHARED: 0.80
+      STANDARD: 1.00
+      MINI_SUV: 1.20
+      SUV: 1.50
+    airports:                  # pickups or drop-offs inside these circles pay the airport fee
+      - code: XNA              # Northwest Arkansas National Airport
+        lat: 36.2819
+        lng: -94.3068
+        radius-miles: 1.5
+
+  earnings:
+    commission-rate: 0.16      # COMMISSION plan: platform keeps 16% of the fare; PRO plan ($50/month): 0%
+
+  route-estimate:              # TEMPORARY until the geo service (Google Routes) exists
+    road-factor: 1.3           # road distance ≈ straight line × 1.3
+    average-speed-mph: 25
+    minimum-miles: 0.1
+
+  rides:
+    pin-digits: 4
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+logging:
+  level:
+    com.rideapp: DEBUG

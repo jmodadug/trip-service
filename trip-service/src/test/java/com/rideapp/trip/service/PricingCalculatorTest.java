@@ -1,0 +1,94 @@
+package com.rideapp.trip.service;
+
+import com.rideapp.trip.config.EarningsProperties;
+import com.rideapp.trip.config.PricingProperties;
+import com.rideapp.trip.enums.DriverPlan;
+import com.rideapp.trip.enums.RideType;
+import com.rideapp.trip.model.FareBreakdown;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The fare formula with the real rates: $2 base, $1.40/mile, $0.25/min, $7.50 minimum, $2 booking, $2 airport. */
+class PricingCalculatorTest {
+
+    private static PricingCalculator calculator(String surge) {
+        PricingProperties pricing = new PricingProperties("USD", new BigDecimal("2.00"), new BigDecimal("1.40"),
+                new BigDecimal("0.25"), new BigDecimal("7.50"), new BigDecimal("2.00"), new BigDecimal("2.00"),
+                new BigDecimal(surge), new BigDecimal("1.5"),
+                Map.of(RideType.SHARED, new BigDecimal("0.80"), RideType.STANDARD, BigDecimal.ONE,
+                        RideType.MINI_SUV, new BigDecimal("1.20"), RideType.SUV, new BigDecimal("1.50")),
+                Duration.ofMinutes(5), List.of());
+        return new PricingCalculator(pricing, new EarningsProperties(new BigDecimal("0.16")));
+    }
+
+    private static BigDecimal usd(String amount) {
+        return new BigDecimal(amount);
+    }
+
+    @Test
+    void standardFiveMilesFifteenMinutes() {
+        FareBreakdown f = calculator("1.0").fare(RideType.STANDARD, usd("5"), usd("15"), false);
+        assertThat(f.baseFare()).isEqualByComparingTo("2.00");
+        assertThat(f.distanceFare()).isEqualByComparingTo("7.00");
+        assertThat(f.timeFare()).isEqualByComparingTo("3.75");
+        assertThat(f.rideTypeAdjustment()).isEqualByComparingTo("0.00");
+        assertThat(f.surgeAmount()).isEqualByComparingTo("0.00");
+        assertThat(f.minimumFareAdjustment()).isEqualByComparingTo("0.00");
+        assertThat(f.bookingFee()).isEqualByComparingTo("2.00");
+        assertThat(f.total()).isEqualByComparingTo("14.75");   // 12.75 + 2.00 booking
+    }
+
+    @Test
+    void shortTripPaysTheMinimumFare() {
+        FareBreakdown f = calculator("1.0").fare(RideType.STANDARD, usd("1"), usd("3"), false);
+        // 2.00 + 1.40 + 0.75 = 4.15 → raised to 7.50
+        assertThat(f.minimumFareAdjustment()).isEqualByComparingTo("3.35");
+        assertThat(f.total()).isEqualByComparingTo("9.50");
+    }
+
+    @Test
+    void rideTypeMultiplier() {
+        FareBreakdown f = calculator("1.0").fare(RideType.SUV, usd("5"), usd("15"), false);
+        assertThat(f.rideTypeAdjustment()).isEqualByComparingTo("6.38");   // 12.75 × 1.5 = 19.13
+        assertThat(f.total()).isEqualByComparingTo("21.13");
+    }
+
+    @Test
+    void surgeAndItsCap() {
+        FareBreakdown surge = calculator("1.3").fare(RideType.STANDARD, usd("5"), usd("15"), false);
+        assertThat(surge.surgeAmount()).isEqualByComparingTo("3.83");     // 12.75 × 0.3
+        assertThat(surge.total()).isEqualByComparingTo("18.58");
+
+        FareBreakdown capped = calculator("2.0").fare(RideType.STANDARD, usd("5"), usd("15"), false);
+        assertThat(capped.surgeMultiplier()).isEqualByComparingTo("1.50");
+        assertThat(capped.surgeAmount()).isEqualByComparingTo("6.38");
+    }
+
+    @Test
+    void airportFee() {
+        FareBreakdown f = calculator("1.0").fare(RideType.STANDARD, usd("5"), usd("15"), true);
+        assertThat(f.airportFee()).isEqualByComparingTo("2.00");
+        assertThat(f.total()).isEqualByComparingTo("16.75");
+    }
+
+    @Test
+    void partsAlwaysAddUpToTheTotal() {
+        FareBreakdown f = calculator("1.37").fare(RideType.MINI_SUV, usd("7.33"), usd("21.7"), true);
+        BigDecimal sum = f.baseFare().add(f.distanceFare()).add(f.timeFare()).add(f.rideTypeAdjustment())
+                .add(f.surgeAmount()).add(f.minimumFareAdjustment()).add(f.bookingFee()).add(f.airportFee());
+        assertThat(sum).isEqualByComparingTo(f.total());
+    }
+
+    @Test
+    void driverEarningsByPlan() {
+        PricingCalculator c = calculator("1.0");
+        assertThat(c.driverEarnings(usd("12.75"), DriverPlan.COMMISSION)).isEqualByComparingTo("10.71");  // −16%
+        assertThat(c.driverEarnings(usd("12.75"), DriverPlan.PRO)).isEqualByComparingTo("12.75");         // keeps all
+    }
+}
