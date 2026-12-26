@@ -1,0 +1,18 @@
+target/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+.env.*
+*.local
+
+# Gradle / IDE build output
+.gradle/
+build/
+bin/
+out/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Driver documents saved by LocalDocumentStorage
+uploads/
