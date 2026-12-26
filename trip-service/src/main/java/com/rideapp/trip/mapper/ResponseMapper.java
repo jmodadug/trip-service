@@ -38,6 +38,7 @@ public final class ResponseMapper {
                 rider && ride.isActive() ? ride.getPinCode() : null,
                 rider ? null : ride.getDriverEarnings(),
                 rider ? null : ride.getPlatformFee(),
+                ride.getCancellationFee(),
                 ride.getCancelledBy() == null ? null : ride.getCancelledBy().name(), ride.getCancelReason(),
                 ride.getRequestedAt(), ride.getAcceptedAt(), ride.getArrivedAt(), ride.getStartedAt(),
                 ride.getCompletedAt(), ride.getCancelledAt());

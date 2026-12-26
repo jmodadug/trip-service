@@ -6,8 +6,8 @@ spring:
     name: trip-service
   datasource:
     url: jdbc:postgresql://localhost:5432/rideapp
-    username: rideapp          # your local Postgres login (or SPRING_DATASOURCE_USERNAME / _PASSWORD)
-    password: rideapp
+    username: jayakrishnamodadugu           # your local Postgres login (or SPRING_DATASOURCE_USERNAME / _PASSWORD)
+    password: jayakrishnamodadugu
     hikari:
       schema: ${app.database.schema}   # every connection works in this service's schema
   jackson:
@@ -46,6 +46,9 @@ management:
 app:
   database:
     schema: trips              # this service's own schema in the shared rideapp database
+  cors:
+    allowed-origins:           # websites that may call this service from a browser (web rider app, admin)
+      - http://localhost:8090  # rider app on the web (expo start --port 8090)
   paging:
     default-size: 20
     max-size: 100
@@ -65,23 +68,31 @@ app:
     per-minute: 0.25
     minimum-fare: 7.50         # before booking and airport fees
     booking-fee: 2.00
-    airport-fee: 2.00
     surge-multiplier: 1.0      # current demand (1.0 = none) until dispatch sets it per area
     max-surge-multiplier: 1.5
     quote-ttl: 5m              # how long a quoted price can be booked
-    ride-type-multipliers:     # STANDARD = 1.0. TO CONFIRM: the other values are placeholders
+    ride-type-multipliers:     # STANDARD = 1.0. Starting values, to tune during testing
       SHARED: 0.80
       STANDARD: 1.00
       MINI_SUV: 1.20
       SUV: 1.50
-    airports:                  # pickups or drop-offs inside these circles pay the airport fee
+    airports:                  # airports that charge per rideshare trip; the rider pays it, the airport gets it
       - code: XNA              # Northwest Arkansas National Airport
         lat: 36.2819
         lng: -94.3068
         radius-miles: 1.5
+        pickup-fee: 2.00       # TO CONFIRM with XNA. 0 = the airport charges nothing
+        dropoff-fee: 2.00      # TO CONFIRM with XNA
+    long-pickup:               # rider pays for a long drive to the pickup; all of it goes to the driver
+      free-minutes: 10         # (applied once the geo service gives real pickup times)
+      per-minute: 0.25
+
+  cancellation:                # rider cancels after a driver accepted
+    fee: 5.00
+    free-window: 3m            # free within 3 minutes of the driver accepting; always free before that
 
   earnings:
-    commission-rate: 0.16      # COMMISSION plan: platform keeps 16% of the fare; PRO plan ($50/month): 0%
+    commission-rate: 0.16      # COMMISSION: platform keeps 16% of the fare + booking fee. PRO: driver gets fare + booking fee
 
   route-estimate:              # TEMPORARY until the geo service (Google Routes) exists
     road-factor: 1.3           # road distance ≈ straight line × 1.3

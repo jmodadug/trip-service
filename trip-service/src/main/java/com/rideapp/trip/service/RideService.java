@@ -1,5 +1,6 @@
 package com.rideapp.trip.service;
 
+import com.rideapp.trip.config.CancellationProperties;
 import com.rideapp.trip.config.RideProperties;
 import com.rideapp.trip.entity.Quote;
 import com.rideapp.trip.entity.Ride;
@@ -51,6 +52,7 @@ public class RideService {
     private final AccountClient accountClient;
     private final PricingCalculator pricingCalculator;
     private final RideProperties rideProperties;
+    private final CancellationProperties cancellation;
     private final Paging paging;
     private final TransactionTemplate tx;
     private final Clock clock;
@@ -98,7 +100,14 @@ public class RideService {
         Ride ride = tx.execute(status -> {
             Ride r = find(rideId);
             if (r.getRiderId().equals(userId)) {
-                r.cancelByRider(reason == null ? null : reason.trim(), Instant.now(clock));
+                Instant now = Instant.now(clock);
+                BigDecimal fee = null;
+                BigDecimal driverShare = null;
+                if (r.isLateCancel(cancellation.freeWindow(), now)) {
+                    fee = pricingCalculator.cancellationFee();
+                    driverShare = pricingCalculator.cancellationEarnings(fee, r.getDriverPlan());
+                }
+                r.cancelByRider(reason == null ? null : reason.trim(), now, fee, driverShare);
                 event(r, userId, ActorRole.RIDER);
             } else if (userId.equals(r.getDriverId())) {
                 r.releaseByDriver();
@@ -109,7 +118,8 @@ public class RideService {
             return rideRepository.save(r);
         });
         ActorRole role = ride.getRiderId().equals(userId) ? ActorRole.RIDER : ActorRole.DRIVER;
-        log.info("{} {} cancelled ride {} (now {})", role, userId, rideId, ride.getStatus());
+        log.info("{} {} cancelled ride {} (now {}, fee charged: {})", role, userId, rideId, ride.getStatus(),
+                ride.getCancellationFee() != null);
         return view(ride, role);
     }
 
@@ -176,8 +186,11 @@ public class RideService {
     public RideResponse complete(UUID driverId, UUID rideId) {
         return driverStep(driverId, rideId, r -> {
             Quote quote = quoteRepository.findById(r.getQuoteId()).orElseThrow(() -> ApiException.notFound("Quote"));
-            BigDecimal earnings = pricingCalculator.driverEarnings(quote.fareBeforeFees(), r.getDriverPlan());
-            r.complete(earnings, quote.getTotal().subtract(earnings), Instant.now(clock));
+            BigDecimal earnings = pricingCalculator.driverEarnings(quote.fareBeforeFees(), quote.getBookingFee(),
+                    r.getDriverPlan());
+            // The airport fee is passed on to the airport, so it is neither earnings nor platform fee
+            BigDecimal platformFee = quote.getTotal().subtract(quote.getAirportFee()).subtract(earnings);
+            r.complete(earnings, platformFee, Instant.now(clock));
         });
     }
 

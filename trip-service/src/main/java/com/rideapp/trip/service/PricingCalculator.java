@@ -1,5 +1,6 @@
 package com.rideapp.trip.service;
 
+import com.rideapp.trip.config.CancellationProperties;
 import com.rideapp.trip.config.EarningsProperties;
 import com.rideapp.trip.config.PricingProperties;
 import com.rideapp.trip.enums.DriverPlan;
@@ -20,8 +21,12 @@ import java.math.RoundingMode;
  * trip      = (baseFare + perMile × miles + perMinute × minutes) × rideTypeMultiplier
  * surge     = trip × (surgeMultiplier − 1), surge capped at maxSurgeMultiplier
  * fare      = max(trip + surge, minimumFare)
- * total     = fare + bookingFee + airportFee (airport pickups/drop-offs only)
+ * airport   = the pickup airport's pickupFee + the drop-off airport's dropoffFee (0 when not at an airport)
+ * total     = fare + bookingFee + airport
  * </pre>
+ *
+ * Who gets what: the airport fee goes to the airport. PRO drivers get the fare and the booking fee;
+ * COMMISSION drivers get the fare minus commissionRate, and the platform keeps the commission and the booking fee.
  */
 @Component
 @RequiredArgsConstructor
@@ -29,8 +34,9 @@ public class PricingCalculator {
 
     private final PricingProperties pricing;
     private final EarningsProperties earnings;
+    private final CancellationProperties cancellation;
 
-    public FareBreakdown fare(RideType rideType, BigDecimal miles, BigDecimal minutes, boolean airport) {
+    public FareBreakdown fare(RideType rideType, BigDecimal miles, BigDecimal minutes, BigDecimal airportFee) {
         BigDecimal multiplier = pricing.rideTypeMultipliers().get(rideType);
         if (multiplier == null) {
             throw ApiException.badRequest("This ride type isn't available");
@@ -50,23 +56,59 @@ public class PricingCalculator {
                 ? minimum.subtract(trip.add(surge)) : zero();
 
         BigDecimal booking = money(pricing.bookingFee());
-        BigDecimal airportFee = airport ? money(pricing.airportFee()) : zero();
-        BigDecimal total = trip.add(surge).add(minimumAdjustment).add(booking).add(airportFee);
+        BigDecimal airport = money(airportFee);
+        BigDecimal total = trip.add(surge).add(minimumAdjustment).add(booking).add(airport);
 
         return new FareBreakdown(base, distance, time, rideTypeAdjustment, surgeMultiplier, surge,
-                minimumAdjustment, booking, airportFee, total, pricing.currency());
+                minimumAdjustment, booking, airport, total, pricing.currency());
     }
 
     /**
-     * What the driver earns from a fare (before booking and airport fees, which the platform keeps).
-     * COMMISSION drivers give the platform commissionRate of it; PRO drivers keep all of it.
+     * What the airports charge for this ride: the pickup airport's pickupFee plus the drop-off airport's
+     * dropoffFee. Pass null when that end isn't at an airport.
      */
-    public BigDecimal driverEarnings(BigDecimal fareBeforeFees, DriverPlan plan) {
+    public BigDecimal airportFee(PricingProperties.Airport pickupAirport, PricingProperties.Airport dropoffAirport) {
+        BigDecimal pickup = pickupAirport == null ? zero() : money(pickupAirport.pickupFee());
+        BigDecimal dropoff = dropoffAirport == null ? zero() : money(dropoffAirport.dropoffFee());
+        return pickup.add(dropoff);
+    }
+
+    /**
+     * What the driver earns from a ride. PRO drivers get the fare and the booking fee. COMMISSION drivers get
+     * the fare minus commissionRate; the platform keeps the commission and the booking fee. The airport fee is
+     * never part of earnings: it goes to the airport.
+     */
+    public BigDecimal driverEarnings(BigDecimal fareBeforeFees, BigDecimal bookingFee, DriverPlan plan) {
         if (plan == DriverPlan.PRO) {
-            return money(fareBeforeFees);
+            return money(fareBeforeFees).add(money(bookingFee));
         }
         BigDecimal commission = money(fareBeforeFees.multiply(earnings.commissionRate()));
         return money(fareBeforeFees).subtract(commission);
+    }
+
+    /** The late-cancellation fee the rider pays. */
+    public BigDecimal cancellationFee() {
+        return money(cancellation.fee());
+    }
+
+    /**
+     * What the driver earns from a late-cancellation fee: PRO drivers get all of it, COMMISSION drivers
+     * the fee minus commissionRate.
+     */
+    public BigDecimal cancellationEarnings(BigDecimal fee, DriverPlan plan) {
+        return driverEarnings(fee, BigDecimal.ZERO, plan);
+    }
+
+    /**
+     * Long pickup fee for the driver's drive to the pickup: perMinute for each minute beyond freeMinutes,
+     * paid by the rider and earned in full by the driver. Zero for short pickups.
+     */
+    public BigDecimal longPickupFee(BigDecimal pickupMinutes) {
+        BigDecimal extra = pickupMinutes.subtract(BigDecimal.valueOf(pricing.longPickup().freeMinutes()));
+        if (extra.signum() <= 0) {
+            return zero();
+        }
+        return money(extra.multiply(pricing.longPickup().perMinute()));
     }
 
     /** Current surge, never below 1.0 and never above the cap. */

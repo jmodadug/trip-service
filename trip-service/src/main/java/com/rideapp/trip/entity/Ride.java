@@ -21,6 +21,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -75,6 +76,9 @@ public class Ride {
 
     @Column(name = "platform_fee")
     private BigDecimal platformFee;
+
+    @Column(name = "cancellation_fee")
+    private BigDecimal cancellationFee;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "cancelled_by", length = 10)
@@ -138,10 +142,27 @@ public class Ride {
         completedAt = now;
     }
 
-    /** The rider cancels: the ride ends. Not possible once the trip has started. */
-    public void cancelByRider(String reason, Instant now) {
+    /**
+     * True if a rider cancelling now pays the cancellation fee: a driver accepted more than freeWindow ago
+     * and the trip hasn't started.
+     */
+    public boolean isLateCancel(Duration freeWindow, Instant now) {
+        return (status == RideStatus.ACCEPTED || status == RideStatus.DRIVER_ARRIVED)
+                && acceptedAt != null && now.isAfter(acceptedAt.plus(freeWindow));
+    }
+
+    /**
+     * The rider cancels: the ride ends. Not possible once the trip has started. fee is the cancellation fee
+     * (null when cancelling is free) and driverShare what the driver earns from it.
+     */
+    public void cancelByRider(String reason, Instant now, BigDecimal fee, BigDecimal driverShare) {
         if (status != RideStatus.REQUESTED && status != RideStatus.ACCEPTED && status != RideStatus.DRIVER_ARRIVED) {
             throw ApiException.conflict("This ride can no longer be cancelled");
+        }
+        if (fee != null) {
+            cancellationFee = fee;
+            driverEarnings = driverShare;
+            platformFee = fee.subtract(driverShare);
         }
         status = RideStatus.CANCELLED;
         cancelledBy = ActorRole.RIDER;

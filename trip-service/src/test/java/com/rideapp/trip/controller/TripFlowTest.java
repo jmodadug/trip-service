@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -138,7 +139,8 @@ class TripFlowTest {
         BigDecimal earnings = new BigDecimal(JsonPath.read(json, "$.driverEarnings").toString());
         BigDecimal platformFee = new BigDecimal(JsonPath.read(json, "$.platformFee").toString());
         assertThat(earnings).isEqualByComparingTo(fare.subtract(commission));
-        assertThat(earnings.add(platformFee)).isEqualByComparingTo(total);
+        BigDecimal airportFee = new BigDecimal(JsonPath.read(json, "$.fare.airportFee").toString());
+        assertThat(earnings.add(platformFee).add(airportFee)).isEqualByComparingTo(total);
 
         // The rider never sees driver earnings, and the PIN is gone after the ride
         mvc.perform(get("/v1/rides/" + rideId).header(USER_ID, rider))
@@ -194,8 +196,9 @@ class TripFlowTest {
         BigDecimal total = new BigDecimal(JsonPath.read(json, "$.fare.total").toString());
         BigDecimal earnings = new BigDecimal(JsonPath.read(json, "$.driverEarnings").toString());
         BigDecimal platformFee = new BigDecimal(JsonPath.read(json, "$.platformFee").toString());
-        assertThat(platformFee).isEqualByComparingTo("4.00");   // only the booking + airport fees
-        assertThat(earnings).isEqualByComparingTo(total.subtract(new BigDecimal("4.00")));
+        // PRO: the driver gets everything except the airport fee, which goes to the airport
+        assertThat(earnings).isEqualByComparingTo(total.subtract(new BigDecimal("2.00")));
+        assertThat(platformFee).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -217,7 +220,8 @@ class TripFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancelledBy").value("RIDER"))
-                .andExpect(jsonPath("$.cancelReason").value("Plans changed"));
+                .andExpect(jsonPath("$.cancelReason").value("Plans changed"))
+                .andExpect(jsonPath("$.cancellationFee").doesNotExist());   // no driver yet: free
         mvc.perform(get("/v1/rides/current").header(USER_ID, rider)).andExpect(status().isNotFound());
     }
 
@@ -293,5 +297,21 @@ class TripFlowTest {
 
     private static String wrong(String pin) {
         return pin.equals("0000") ? "1111" : "0000";
+    }
+
+    @Test
+    void browsersMayCallOnlyFromListedWebsites() throws Exception {
+        // app.cors.allowed-origins lists the rider web app on http://localhost:8090
+        mvc.perform(options("/v1/quotes")
+                        .header("Origin", "http://localhost:8090")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type,x-user-id,x-request-id"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:8090"));
+
+        mvc.perform(options("/v1/quotes")
+                        .header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
     }
 }
