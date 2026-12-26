@@ -6,8 +6,8 @@ spring:
     name: trip-service
   datasource:
     url: jdbc:postgresql://localhost:5432/rideapp
-    username: rideapp          # your local Postgres login (or SPRING_DATASOURCE_USERNAME / _PASSWORD)
-    password: rideapp
+    username: jayakrishnamodadugu           # your local Postgres login (or SPRING_DATASOURCE_USERNAME / _PASSWORD)
+    password: jayakrishnamodadugu
     hikari:
       schema: ${app.database.schema}   # every connection works in this service's schema
   jackson:
