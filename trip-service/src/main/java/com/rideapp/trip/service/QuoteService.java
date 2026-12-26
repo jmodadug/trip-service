@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -35,8 +36,8 @@ public class QuoteService {
     /** riderId is null when the rider is just browsing prices before logging in. */
     public QuoteResponse quote(UUID riderId, QuoteRequest request) {
         RouteEstimate route = routeEstimator.estimate(request.pickup(), request.dropoff());
-        boolean airport = isAirport(request.pickup()) || isAirport(request.dropoff());
-        FareBreakdown fare = pricingCalculator.fare(request.rideType(), route.miles(), route.minutes(), airport);
+        BigDecimal airportFee = pricingCalculator.airportFee(airportAt(request.pickup()), airportAt(request.dropoff()));
+        FareBreakdown fare = pricingCalculator.fare(request.rideType(), route.miles(), route.minutes(), airportFee);
         Instant now = Instant.now(clock);
 
         Quote quote = quoteRepository.save(Quote.builder()
@@ -73,8 +74,11 @@ public class QuoteService {
                 quoteRepository.findById(quoteId).orElseThrow(() -> ApiException.notFound("Quote")));
     }
 
-    private boolean isAirport(Location location) {
-        return pricingProperties.airports().stream().anyMatch(a ->
-                GeoMath.haversineMiles(location.lat(), location.lng(), a.lat(), a.lng()) <= a.radiusMiles());
+    /** The airport this location is at, or null. */
+    private PricingProperties.Airport airportAt(Location location) {
+        return pricingProperties.airports().stream()
+                .filter(a -> GeoMath.haversineMiles(location.lat(), location.lng(), a.lat(), a.lng()) <= a.radiusMiles())
+                .findFirst()
+                .orElse(null);
     }
 }

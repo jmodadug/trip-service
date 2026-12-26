@@ -186,9 +186,11 @@ public class RideService {
     public RideResponse complete(UUID driverId, UUID rideId) {
         return driverStep(driverId, rideId, r -> {
             Quote quote = quoteRepository.findById(r.getQuoteId()).orElseThrow(() -> ApiException.notFound("Quote"));
-            BigDecimal fees = quote.getBookingFee().add(quote.getAirportFee());
-            BigDecimal earnings = pricingCalculator.driverEarnings(quote.fareBeforeFees(), fees, r.getDriverPlan());
-            r.complete(earnings, quote.getTotal().subtract(earnings), Instant.now(clock));
+            BigDecimal earnings = pricingCalculator.driverEarnings(quote.fareBeforeFees(), quote.getBookingFee(),
+                    r.getDriverPlan());
+            // The airport fee is passed on to the airport, so it is neither earnings nor platform fee
+            BigDecimal platformFee = quote.getTotal().subtract(quote.getAirportFee()).subtract(earnings);
+            r.complete(earnings, platformFee, Instant.now(clock));
         });
     }
 

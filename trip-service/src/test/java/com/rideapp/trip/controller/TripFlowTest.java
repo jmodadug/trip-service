@@ -138,7 +138,8 @@ class TripFlowTest {
         BigDecimal earnings = new BigDecimal(JsonPath.read(json, "$.driverEarnings").toString());
         BigDecimal platformFee = new BigDecimal(JsonPath.read(json, "$.platformFee").toString());
         assertThat(earnings).isEqualByComparingTo(fare.subtract(commission));
-        assertThat(earnings.add(platformFee)).isEqualByComparingTo(total);
+        BigDecimal airportFee = new BigDecimal(JsonPath.read(json, "$.fare.airportFee").toString());
+        assertThat(earnings.add(platformFee).add(airportFee)).isEqualByComparingTo(total);
 
         // The rider never sees driver earnings, and the PIN is gone after the ride
         mvc.perform(get("/v1/rides/" + rideId).header(USER_ID, rider))
@@ -194,7 +195,8 @@ class TripFlowTest {
         BigDecimal total = new BigDecimal(JsonPath.read(json, "$.fare.total").toString());
         BigDecimal earnings = new BigDecimal(JsonPath.read(json, "$.driverEarnings").toString());
         BigDecimal platformFee = new BigDecimal(JsonPath.read(json, "$.platformFee").toString());
-        assertThat(earnings).isEqualByComparingTo(total);        // PRO: everything, fees included
+        // PRO: the driver gets everything except the airport fee, which goes to the airport
+        assertThat(earnings).isEqualByComparingTo(total.subtract(new BigDecimal("2.00")));
         assertThat(platformFee).isEqualByComparingTo("0.00");
     }
 

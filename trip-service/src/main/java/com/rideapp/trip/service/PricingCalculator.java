@@ -21,11 +21,12 @@ import java.math.RoundingMode;
  * trip      = (baseFare + perMile × miles + perMinute × minutes) × rideTypeMultiplier
  * surge     = trip × (surgeMultiplier − 1), surge capped at maxSurgeMultiplier
  * fare      = max(trip + surge, minimumFare)
- * total     = fare + bookingFee + airportFee (airport pickups/drop-offs only)
+ * airport   = the pickup airport's pickupFee + the drop-off airport's dropoffFee (0 when not at an airport)
+ * total     = fare + bookingFee + airport
  * </pre>
  *
- * Driver earnings: PRO drivers get the whole total; COMMISSION drivers get the fare minus commissionRate,
- * and the platform keeps the commission plus the fees.
+ * Who gets what: the airport fee goes to the airport. PRO drivers get the fare and the booking fee;
+ * COMMISSION drivers get the fare minus commissionRate, and the platform keeps the commission and the booking fee.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,7 +36,7 @@ public class PricingCalculator {
     private final EarningsProperties earnings;
     private final CancellationProperties cancellation;
 
-    public FareBreakdown fare(RideType rideType, BigDecimal miles, BigDecimal minutes, boolean airport) {
+    public FareBreakdown fare(RideType rideType, BigDecimal miles, BigDecimal minutes, BigDecimal airportFee) {
         BigDecimal multiplier = pricing.rideTypeMultipliers().get(rideType);
         if (multiplier == null) {
             throw ApiException.badRequest("This ride type isn't available");
@@ -55,20 +56,31 @@ public class PricingCalculator {
                 ? minimum.subtract(trip.add(surge)) : zero();
 
         BigDecimal booking = money(pricing.bookingFee());
-        BigDecimal airportFee = airport ? money(pricing.airportFee()) : zero();
-        BigDecimal total = trip.add(surge).add(minimumAdjustment).add(booking).add(airportFee);
+        BigDecimal airport = money(airportFee);
+        BigDecimal total = trip.add(surge).add(minimumAdjustment).add(booking).add(airport);
 
         return new FareBreakdown(base, distance, time, rideTypeAdjustment, surgeMultiplier, surge,
-                minimumAdjustment, booking, airportFee, total, pricing.currency());
+                minimumAdjustment, booking, airport, total, pricing.currency());
     }
 
     /**
-     * What the driver earns from a ride. PRO drivers get everything the rider paid: the fare and the fees.
-     * COMMISSION drivers get the fare minus commissionRate; the platform keeps the commission and the fees.
+     * What the airports charge for this ride: the pickup airport's pickupFee plus the drop-off airport's
+     * dropoffFee. Pass null when that end isn't at an airport.
      */
-    public BigDecimal driverEarnings(BigDecimal fareBeforeFees, BigDecimal fees, DriverPlan plan) {
+    public BigDecimal airportFee(PricingProperties.Airport pickupAirport, PricingProperties.Airport dropoffAirport) {
+        BigDecimal pickup = pickupAirport == null ? zero() : money(pickupAirport.pickupFee());
+        BigDecimal dropoff = dropoffAirport == null ? zero() : money(dropoffAirport.dropoffFee());
+        return pickup.add(dropoff);
+    }
+
+    /**
+     * What the driver earns from a ride. PRO drivers get the fare and the booking fee. COMMISSION drivers get
+     * the fare minus commissionRate; the platform keeps the commission and the booking fee. The airport fee is
+     * never part of earnings: it goes to the airport.
+     */
+    public BigDecimal driverEarnings(BigDecimal fareBeforeFees, BigDecimal bookingFee, DriverPlan plan) {
         if (plan == DriverPlan.PRO) {
-            return money(fareBeforeFees).add(money(fees));
+            return money(fareBeforeFees).add(money(bookingFee));
         }
         BigDecimal commission = money(fareBeforeFees.multiply(earnings.commissionRate()));
         return money(fareBeforeFees).subtract(commission);

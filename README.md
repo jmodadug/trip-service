@@ -44,13 +44,16 @@ drivers can see and accept rides; if two drivers accept at once, the second gets
 trip  = ($2.00 base + $1.40 × miles + $0.25 × minutes) × ride-type multiplier
 surge = trip × (surge − 1), surge capped at 1.5×
 fare  = at least $7.50
-total = fare + $2.00 booking fee + $2.00 airport fee (pickup or drop-off at XNA)
+total = fare + $2.00 booking fee + airport fee (what the pickup and drop-off airports charge; 0 elsewhere)
 ```
 
 The price is quoted upfront and valid for 5 minutes; the rider pays exactly the quoted total.
 
-Driver earnings (`app.earnings`): PRO plan drivers pay a subscription and get everything the rider pays, fees
-included. COMMISSION plan drivers earn the fare minus 16%; the platform keeps the commission and the fees.
+Airport fees (`app.pricing.airports`): each airport has its own pickup and drop-off fee. The rider pays it, it's
+shown as its own line in the fare, and it goes to the airport. Adding an airport is a yml change only.
+
+Driver earnings (`app.earnings`): PRO plan drivers pay a subscription and get the fare and the booking fee.
+COMMISSION plan drivers earn the fare minus 16%; the platform keeps the commission and the booking fee.
 
 Cancellation fee (`app.cancellation`): free until a driver accepts and for 3 minutes after; later than that,
 the rider pays $5.00 (PRO driver gets all of it, COMMISSION driver gets it minus 16%).
