@@ -1,6 +1,7 @@
 package com.rideapp.trip.service;
 
 import com.rideapp.trip.config.PricingProperties;
+import com.rideapp.trip.config.RideProperties;
 import com.rideapp.trip.entity.Quote;
 import com.rideapp.trip.exception.ApiException;
 import com.rideapp.trip.integration.route.RouteEstimate;
@@ -30,12 +31,17 @@ public class QuoteService {
     private final RouteEstimator routeEstimator;
     private final PricingCalculator pricingCalculator;
     private final PricingProperties pricingProperties;
+    private final RideProperties rideProperties;
     private final QuoteRepository quoteRepository;
     private final Clock clock;
 
     /** riderId is null when the rider is just browsing prices before logging in. */
     public QuoteResponse quote(UUID riderId, QuoteRequest request) {
         RouteEstimate route = routeEstimator.estimate(request.pickup(), request.dropoff());
+        if (route.miles().compareTo(rideProperties.maxTripMiles()) > 0) {
+            throw ApiException.badRequest("This trip is too long. Rides can be up to "
+                    + rideProperties.maxTripMiles().stripTrailingZeros().toPlainString() + " miles");
+        }
         BigDecimal airportFee = pricingCalculator.airportFee(airportAt(request.pickup()), airportAt(request.dropoff()));
         FareBreakdown fare = pricingCalculator.fare(request.rideType(), route.miles(), route.minutes(), airportFee);
         Instant now = Instant.now(clock);
