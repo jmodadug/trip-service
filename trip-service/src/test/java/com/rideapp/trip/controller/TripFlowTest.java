@@ -251,6 +251,11 @@ class TripFlowTest {
                         .content("{\"pickup\":{\"lat\":136,\"lng\":-94.1},"
                                 + "\"dropoff\":{\"lat\":36.07,\"lng\":-94.17},\"rideType\":\"STANDARD\"}"))
                 .andExpect(status().isBadRequest());   // latitude out of range
+        mvc.perform(post("/v1/quotes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pickup\":{\"lat\":37.7880,\"lng\":-122.4075},"
+                                + "\"dropoff\":{\"lat\":36.0663,\"lng\":-94.1574},\"rideType\":\"STANDARD\"}"))
+                .andExpect(status().isBadRequest())   // San Francisco to Fayetteville: over app.rides.max-trip-miles
+                .andExpect(jsonPath("$.detail").value("This trip is too long. Rides can be up to 100 miles"));
         mvc.perform(get("/v1/quotes/" + UUID.randomUUID())).andExpect(status().isNotFound());
     }
 

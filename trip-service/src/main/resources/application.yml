@@ -101,6 +101,7 @@ app:
 
   rides:
     pin-digits: 4
+    max-trip-miles: 100        # longer trips can't be priced or booked
 
 ---
 spring:
